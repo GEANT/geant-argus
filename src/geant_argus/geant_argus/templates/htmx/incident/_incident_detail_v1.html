@@ -43,7 +43,9 @@
                             {% endif %}
                           {% else %}
                             {% if not column.is_endpoint_column %}
-                              <div class="row-collapse-content py-2">{% include column.cell_template with event=event %}</div>
+                              <div class="row-collapse-content py-2">
+                                {% include column.cell_template with event=event %}
+                              </div>
                             {% else %}
                               <div class="row-collapse-content"></div>
                             {% endif %}
