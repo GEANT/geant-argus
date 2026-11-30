@@ -1,9 +1,13 @@
 from django.utils import timezone
 import pytest
 
-from geant_argus.geant_argus.incidents.bulk_actions import clear_incident_in_metadata
+from geant_argus.geant_argus.incidents.bulk_actions import (
+    bulk_clear_incidents,
+    bulk_update_ticket_ref,
+    clear_incident_in_metadata,
+)
+from geant_argus.geant_argus.incidents.common import TicketLookupError
 from unittest.mock import patch, MagicMock
-from geant_argus.geant_argus.incidents.bulk_actions import bulk_clear_incidents
 
 
 @pytest.fixture
@@ -260,3 +264,57 @@ def test_bulk_clear_incidents(mock_clear_alarm, default_user):
     )
     assert mock_clear_alarm.call_count == 1
     assert qs[0].save.call_count == 1
+
+
+@pytest.mark.django_db
+@patch("geant_argus.geant_argus.incidents.bulk_actions.update_alarm")
+@patch("geant_argus.geant_argus.incidents.bulk_actions.create_ticket_url_and_ticket_link")
+def test_bulk_update_ticket_ref(mock_create_ticket_url, mock_update_alarm, default_user):
+    ticket_url = "https://neurons.example/incident/1"
+    mock_create_ticket_url.return_value = (ticket_url, ticket_url)
+    mock_update_alarm.return_value = True
+    incident = MagicMock(metadata={})
+
+    incidents = bulk_update_ticket_ref(default_user, [incident], {"ticket_ref": "11111"})
+
+    assert incidents == [incident]
+    mock_create_ticket_url.assert_called_once_with("11111")
+    mock_update_alarm.assert_called_once_with(
+        incident.source_incident_id,
+        {"ticket_ref": "11111", "ticket_link": ticket_url},
+    )
+    assert incident.metadata == {"ticket_ref": "11111", "ticket_link": ticket_url}
+    assert incident.ticket_url == ticket_url
+    incident.save.assert_called_once()
+
+
+@pytest.mark.django_db
+@patch("geant_argus.geant_argus.incidents.bulk_actions.update_alarm")
+@patch("geant_argus.geant_argus.incidents.bulk_actions.create_ticket_url_and_ticket_link")
+def test_bulk_update_ticket_ref_lookup_failure(
+    mock_create_ticket_url, mock_update_alarm, default_user
+):
+    mock_create_ticket_url.side_effect = TicketLookupError(
+        "Ticket 11111 was not found in Ivanti Neurons"
+    )
+    incident = MagicMock(metadata={})
+
+    with pytest.raises(TicketLookupError, match="11111"):
+        bulk_update_ticket_ref(default_user, [incident], {"ticket_ref": "11111"})
+
+    mock_update_alarm.assert_not_called()
+    incident.save.assert_not_called()
+    assert incident.metadata == {}
+
+
+@pytest.mark.django_db
+@patch("geant_argus.geant_argus.incidents.bulk_actions.update_alarm")
+def test_bulk_update_ticket_ref_empty(mock_update_alarm, default_user):
+    mock_update_alarm.return_value = True
+    incident = MagicMock(metadata={"ticket_ref": "11111", "ticket_link": "https://old"})
+
+    bulk_update_ticket_ref(default_user, [incident], {"ticket_ref": ""})
+
+    assert incident.metadata == {"ticket_ref": "", "ticket_link": ""}
+    assert incident.ticket_url == ""
+    incident.save.assert_called_once()

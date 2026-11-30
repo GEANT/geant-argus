@@ -71,15 +71,13 @@ def bulk_clear_incidents(actor, qs, data: Dict[str, Any]):
 @bulk_action_require_write
 def bulk_update_ticket_ref(actor, qs, data: Dict[str, Any]):
     ticket_ref = data["ticket_ref"]
-    payload = {"ticket_ref": ticket_ref}
-    incidents = list(qs)
 
-    ticket_url, ticket_link, maybe_neurons_error = create_ticket_url_and_ticket_link(ticket_ref)
-    payload["ticket_link"] = ticket_link
-    # No good way to indicate API errors to the user. Cant send messages.
-    # Trigger a 500 to prevent silent failure and unexpected links
-    if maybe_neurons_error:
-        raise Exception(maybe_neurons_error)
+    # No good way to indicate API errors to the user right now. Cant send messages
+    # from bulk actions. A TicketLookupError propagates and makes the bulk action
+    # return a 500 before anything is changed.
+    ticket_url, ticket_link = create_ticket_url_and_ticket_link(ticket_ref)
+    payload = {"ticket_ref": ticket_ref, "ticket_link": ticket_link}
+    incidents = list(qs)
 
     for incident in incidents:
         if not update_alarm(incident.source_incident_id, payload):
