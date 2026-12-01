@@ -69,8 +69,10 @@ Below are some of the important settings explained
 * ``INCIDENT_TABLE_COLUMNS``: The list of all columns to show in the incident list
 * ``STATUS_CHECKER_ENABLED``, ``STATUS_CHECKER_HEALTH_URL``, ``STATUS_CHECKER_INPROV_URL``:
   settings related to the status checker in the top right of the Geant Argus incident list page
-* ``TTS_URL_BASE``: The Otobo ticket ref base url. Used to reconstruct the ticket url when a user
-  updates the ticket ref
+* ``NEURONS_URL_BASE`` and ``NEURONS_API_KEY`` (environment variables
+  ``ARGUS_NEURONS_URL_BASE`` and ``ARGUS_NEURONS_API_KEY``): The Ivanti Neurons connection used to
+  resolve a ticket number to a ticket URL when a user sets or updates a ticket ref. Both must be
+  set, otherwise ticket ref editing fails.
 * ``NEW_INCIDENT_AURAL_ALERTS`` and ``NEW_INCIDENT_AURAL_ALERT_DEFAULT``: The available sounds for
   the :ref:`preferences-aural-alert` preference.
 * ``ACK_REMINDER_MINUTES`` and ``ACK_REMINDER_MINUTES_DEFAULT``: The time delay settings for

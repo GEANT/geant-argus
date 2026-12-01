@@ -6,17 +6,16 @@ from django.core import validators
 from django.conf import settings
 from django.utils.regex_helper import _lazy_re_compile
 
-TICKET_URL_BASE = getattr(settings, "TICKET_URL_BASE", "")
-NEURONS_URL_BASE = getattr(settings, "NEURONS_URL_BASE", "")
-NEURONS_API_KEY = getattr(settings, "NEURONS_API_KEY", "")
-NEURONS_TICKET_URL = (
-    f"{NEURONS_URL_BASE}/login.aspx?Scope=ObjectWorkspace&CommandId=Search&ObjectType="
-)
 # Business object names:
 INCIDENT_BO = "OCIncident"
 MAINTENANCE_BO = "Maintenance"
+NEURONS_TIMEOUT_SECONDS = 5
 
 logger = logging.getLogger(__name__)
+
+
+class TicketLookupError(Exception):
+    """A ticket reference could not be resolved to a ticket link."""
 
 
 class EmptyStringAllowedCharField(forms.CharField):
@@ -34,77 +33,89 @@ class TicketRefField(forms.CharField):
     empty_values = (None,)  # empty string '' should not be considered an empty value
 
 
-def lookup_neurons_ticket_url(ticket_number) -> tuple[str | None, str | None]:
+def _neurons_lookup_failed_error(ticket_number: str) -> TicketLookupError:
+    return TicketLookupError(
+        f"Ivanti Neurons lookup for ticket {ticket_number} failed; "
+        "the ticket reference was not updated"
+    )
+
+
+def _get_neurons_rec_id(
+    ticket_number: str, url: str, ticket_type: str, headers: dict
+) -> str | None:
+    try:
+        response = requests.get(url, headers=headers, timeout=NEURONS_TIMEOUT_SECONDS)
+    except requests.RequestException as exc:
+        logger.exception("Neurons %s query API request failed", ticket_type)
+        raise _neurons_lookup_failed_error(ticket_number) from exc
+
+    if response.status_code == 204:  # API returns 204 if no ticket is found
+        return None
+    if response.status_code != 200:
+        logger.error("Neurons %s query API error: %s", ticket_type, response.status_code)
+        raise _neurons_lookup_failed_error(ticket_number)
+
+    try:
+        business_objects = response.json().get("value") or []
+    except ValueError as exc:
+        logger.exception("Neurons %s query API returned invalid JSON", ticket_type)
+        raise _neurons_lookup_failed_error(ticket_number) from exc
+
+    if not business_objects:
+        return None
+    return business_objects[0].get("RecId")
+
+
+def create_ticket_url_and_ticket_link(ticket_number: str) -> tuple[str, str]:
     """
-    Tries to find a matching ticket in neurons using the provided ticket number.
-    Checks both incident and maintenance tickets.
+    Given a ticket number return the ticket URL and the link to store in AlarmsDB.
+
+    An empty ticket number returns empty strings, which clears the ticket reference.
+    The ticket must exist in Ivanti Neurons, otherwise TicketLookupError is raised.
 
     :param ticket_number: ticket number
     :type ticket_number: str
-    :return: A tuple of a ticket URL if found and any API errors the user should know of.
-    :rtype: tuple[str | None, str | None]
+    :return: A tuple of the ticket URL to be displayed in Argus and the ticket link to be
+        stored in AlarmsDB.
+    :rtype: tuple[str, str]
+    :raises TicketLookupError: If the ticket cannot be resolved.
     """
-    if NEURONS_URL_BASE is None:
-        return None, None
+    if not ticket_number:
+        return "", ""
+
+    neurons_url_base = getattr(settings, "NEURONS_URL_BASE", None)
+    neurons_api_key = getattr(settings, "NEURONS_API_KEY", None)
+    if not neurons_url_base or not neurons_api_key:
+        raise TicketLookupError("Ticket lookup is not configured")
+
+    neurons_ticket_url = neurons_url_base + (
+        "/login.aspx?Scope=ObjectWorkspace&CommandId=Search&ObjectType="
+    )
     search_url_incident = (
-        NEURONS_URL_BASE + f"/api/odata/businessobject/{INCIDENT_BO}s"
+        neurons_url_base + f"/api/odata/businessobject/{INCIDENT_BO}s"
         f"?$filter=OCIncidentNumber eq {ticket_number}"
     )
     search_url_maintenance = (
-        NEURONS_URL_BASE
+        neurons_url_base
         + f"/api/odata/businessobject/{MAINTENANCE_BO}s"
         + f"?$filter=MaintenanceNumber eq {ticket_number}"
     )
-    headers = {"Authorization": f"rest_api_key={NEURONS_API_KEY}"}
+    headers = {"Authorization": f"rest_api_key={neurons_api_key}"}
 
     # Check maintenance tickets
-    response_maintenance = requests.get(search_url_maintenance, headers=headers)
-    if response_maintenance.status_code == 200:
-        maintenance_data = response_maintenance.json()["value"]
-        rec_id = maintenance_data[0]["RecId"]
-        return (
-            NEURONS_TICKET_URL
-            + f"{MAINTENANCE_BO}%23&CommandData=RecId%2C%3D%2C0%2C{rec_id}%2Cstring%2CAND%2C%7C"
-        ), None
-    elif response_maintenance.status_code != 204:  # API returns 204 if no ticket is found
-        error_message = f"Neurons maintenance query API error: {response_maintenance.status_code}"
-        logger.error(error_message)
-        return None, error_message
+    rec_id = _get_neurons_rec_id(ticket_number, search_url_maintenance, "maintenance", headers)
+    if rec_id:
+        ticket_url = (
+            f"{neurons_ticket_url}{MAINTENANCE_BO}%23&CommandData="
+            f"RecId%2C%3D%2C0%2C{rec_id}%2Cstring%2CAND%2C%7C"
+        )
+        return ticket_url, ticket_url
 
     # Check incident tickets
-    response_incident = requests.get(search_url_incident, headers=headers)
-    if response_incident.status_code == 200:
-        incident_data = response_incident.json()["value"]
-        rec_id = incident_data[0]["RecId"]
-        return (
-            f"{NEURONS_TICKET_URL}{INCIDENT_BO}%23&CommandData=RecId%2C%3D%2C0%2C{rec_id}"
-        ), None
-    elif response_incident.status_code != 204:  # API returns 204 if no ticket is found
-        error_message = f"Neurons incident query API error: {response_incident.status_code}"
-        logger.error(error_message)
-        return None, error_message
+    rec_id = _get_neurons_rec_id(ticket_number, search_url_incident, "incident", headers)
+    if rec_id:
+        command = f"RecId%2C%3D%2C0%2C{rec_id}"
+        ticket_url = f"{neurons_ticket_url}{INCIDENT_BO}%23&CommandData={command}"
+        return ticket_url, ticket_url
 
-    return None, None
-
-
-def create_ticket_url_and_ticket_link(ticket_number: str) -> tuple[str, str, str | None]:
-    """
-    Given a ticket number return the ticket URL.
-    If a ticket number is found in Neurons a URL for that will be provided otherwise a link
-    for Otobo will be created no matter what the ticket number is.
-    If we generated a non-otobo link we also want that stored in AlarmsDB in the ticket_link field
-
-    :param ticket_number: ticket number
-    :type ticket_number: str
-    :return: A tuple of the ticket URL to be displayed in Argus, the ticket link to be
-        stored in AlarmsDB, and finally any errors/warnings that should be propagated to the user.
-    :rtype: tuple[str, str, str | None]
-    """
-    if not ticket_number:
-        return "", "", None
-    neurons_url, maybe_neurons_error = lookup_neurons_ticket_url(ticket_number)
-    if neurons_url is None:
-        otobo_ticket_url = TICKET_URL_BASE + ticket_number
-        return otobo_ticket_url, "", maybe_neurons_error
-    else:
-        return neurons_url, neurons_url, maybe_neurons_error
+    raise TicketLookupError(f"Ticket {ticket_number} was not found in Ivanti Neurons")
