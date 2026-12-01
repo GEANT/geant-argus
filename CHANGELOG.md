@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.44] - 2026-12-01
+- DBOARD3-1736: Remove OTOBO support from ticket ref updating logic
+
 ## [0.43] - 2026-09-07
 - DBOARD3-1552: Show EuroHPC BGP and Link endpoints in argus.
 
