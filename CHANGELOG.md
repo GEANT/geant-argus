@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.45] - 2026-12-03
+- DBOARD3-1796: Increase minimum required django version to 5.2.20 due to CVE's
+
 ## [0.44] - 2026-12-01
 - DBOARD3-1736: Remove OTOBO support from ticket ref updating logic
 
