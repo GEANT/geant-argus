@@ -10,7 +10,7 @@ setup(
     package_dir={"": "src"},
     packages=find_packages(where="src", exclude=("tests",)),
     install_requires=[
-        "Django~=5.1",
+        "Django~=5.2.20",
         "argus-server[htmx]>=1.36.0",
         "django-widget-tweaks",
     ],
