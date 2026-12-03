@@ -110,5 +110,5 @@ if tags.tags.get("drawio", False):  # noqa F821
 
 extlinks = {
     "argus": ("https://argus-server.readthedocs.io/en/latest/%s", None),
-    "django": ("https://docs.djangoproject.com/en/5.1s/%s", None),
+    "django": ("https://docs.djangoproject.com/en/5.2/%s", None),
 }

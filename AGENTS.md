@@ -48,6 +48,7 @@
 - Demo incident payloads live in `demo/incidents/` and must include the schema version and required fields.
 - Local back-synchronization to the Alarms API is disabled by `cmd.sh` via `DASHBOARD_ALARMS_DISABLE_SYNCHRONIZATION=1`. Write actions normally call that API before updating Argus.
 - The test/Docker environment pins `argus-server==2.0.0` in `requirements.txt`, while `setup.py` only requires `argus-server>=1.36.0`. Use the requirements pin for parity, and update both when upgrading Argus.
+- Django is declared as `Django~=5.2.20` in both `requirements.txt` and `setup.py`, i.e. at least 5.2.20 but below 5.3. `argus-server==2.0.0` itself requires `django>=5.2,<6.0`. Raise this floor when picking up Django patch/security releases; existing environments only move when the geant-argus version is reinstalled.
 
 ## More context
 
