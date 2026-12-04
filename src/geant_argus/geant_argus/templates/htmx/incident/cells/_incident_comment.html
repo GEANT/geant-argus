@@ -7,9 +7,11 @@
     </div>
     <div class="absolute incident-comment-edit hidden bg-base-100 border-primary border p-2 rounded-lg top-6 -left-64 z-10 require-write-hidden"
          _="on keyup[key is 'Escape'] from body add .hidden to me">
+      {# Override the table's inherited hx-push-url so a failed update can't rewrite the browser URL #}
       <form method="post"
             action="{% url 'geant-incidents:update-incident' incident.pk %}"
             hx-post="{% url 'geant-incidents:update-incident' incident.pk %}"
+            hx-push-url="false"
             class="flex flex-row gap-2 htmx-indicator-hidden">
         {% csrf_token %}
         <input name="comment"
