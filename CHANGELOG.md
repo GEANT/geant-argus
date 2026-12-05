@@ -2,6 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.46] - 2026-12-04
+- DBOARD3-1795: Fix bug that caused auto-refresh to 405 and cause other issues when ticket ref updating failed
+
 ## [0.45] - 2026-12-03
 - DBOARD3-1796: Increase minimum required django version to 5.2.20 due to CVE's
 
